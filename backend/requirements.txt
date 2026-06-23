@@ -1,0 +1,17 @@
+# ESPC backend — runtime dependencies
+# Document engine (raw-OOXML SDT/binding authoring + parsing)
+python-docx==1.1.2
+lxml==6.1.1   # 6.1.x is the first line with cp314 wheels (Python 3.14)
+# Excel reads (cached formula values via data_only=True)
+openpyxl==3.1.5
+# PDF text extraction (MIT-licensed; PyMuPDF avoided for AGPL)
+pdfplumber==0.11.4
+# Imaging (sheet/page -> image rendering helpers)
+pillow==11.0.0
+# AI — generative fields [22] plant description + [23] scope
+anthropic==0.39.0
+# Web app (wizard + editor)
+fastapi==0.115.5
+uvicorn[standard]==0.32.1
+python-multipart==0.0.32   # 0.0.12 had a multipart-boundary parser bug on large uploads
+httpx==0.27.2

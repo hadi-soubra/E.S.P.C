@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Generate Contract — ESPC</title>
+<style>
+  :root{--teal:#0D6079;--orange:#E07820;--ink:#1a1a1a;--line:#e3e8ea}
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Arial,Helvetica,sans-serif;color:var(--ink);background:#eef1f3}
+  header{background:var(--teal);color:#fff;padding:14px 24px}
+  header h1{margin:0;font-size:18px;font-weight:600}
+  header p{margin:3px 0 0;font-size:13px;opacity:.9}
+  .steps{max-width:720px;margin:16px auto 0;padding:0 18px;display:flex;gap:8px;font-size:12px;color:#789}
+  .steps .s{padding:4px 10px;border-radius:20px;background:#fff;border:1px solid var(--line)}
+  .steps .s.on{background:var(--teal);color:#fff;border-color:var(--teal)}
+  .wrap{max-width:720px;margin:16px auto;padding:0 18px}
+  .card{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:14px;display:flex;gap:14px;align-items:center}
+  .card .n{width:30px;height:30px;border-radius:50%;background:var(--teal);color:#fff;display:flex;align-items:center;justify-content:center;font-weight:700;flex:none}
+  .card.done .n{background:#3a9c4f}
+  .card .body{flex:1}.card h3{margin:0;font-size:15px}.card p{margin:2px 0 0;font-size:12px;color:#667}
+  .card input[type=file]{display:none}
+  .file{font-size:12px;color:#3a9c4f;margin-top:4px;font-weight:600}
+  .btn{background:var(--teal);color:#fff;border:0;border-radius:6px;padding:8px 14px;font-size:13px;cursor:pointer}
+  .btn.sec{background:#fff;color:var(--teal);border:1px solid var(--teal)}
+  .actions{display:flex;gap:12px;align-items:center;margin-top:20px}
+  .go{background:var(--orange);color:#fff;border:0;border-radius:8px;padding:12px 22px;font-size:15px;font-weight:600;cursor:pointer}
+  .go:disabled{opacity:.5;cursor:default}
+  .muted{font-size:13px;color:#667}
+  a{color:var(--teal);cursor:pointer}
+  #status{margin-top:14px;font-size:13px;color:var(--teal)}
+  .group{background:#fff;border:1px solid var(--line);border-radius:10px;padding:16px 18px;margin-bottom:14px}
+  .group h3{margin:0 0 10px;font-size:14px;color:var(--teal)}
+  .field{margin-bottom:12px}
+  .field label{display:block;font-size:12px;color:#556;margin-bottom:4px}
+  .field input,.field select{width:100%;padding:8px 10px;border:1px solid var(--line);border-radius:6px;font-size:14px;font-family:inherit}
+  .hidden{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>Generate an ESPC contract</h1>
+  <p>Step 1 — upload your source documents. Step 2 — fill the details only you can provide.</p>
+</header>
+<div class="steps">
+  <span class="s on" id="tab1">1 · Upload files</span>
+  <span class="s" id="tab2">2 · Your details</span>
+</div>
+
+<div class="wrap">
+  <!-- STEP 1 -->
+  <div id="step1">
+    <div id="cards"></div>
+    <div class="actions">
+      <button class="go" id="next" onclick="next1()">Next: your details</button>
+    </div>
+  </div>
+
+  <!-- STEP 2 -->
+  <div id="step2" class="hidden">
+    <div id="form"></div>
+    <div class="actions">
+      <button class="go" id="go" onclick="generate()">Generate contract</button>
+      <a onclick="back()">&larr; back to files</a>
+    </div>
+  </div>
+
+  <div id="status"></div>
+</div>
+
+<script>
+const SRC=[
+ {key:"loa",title:"Letter of Award (LoA)",desc:"Word .docx — company & project names, dates",accept:".docx"},
+ {key:"annex",title:"Annex 5 — Cashflow & Pricing",desc:"Excel .xlsx — figures and cost-breakdown tables",accept:".xlsx"},
+ {key:"schedule",title:"Project Schedule",desc:"PDF — milestone dates and the Gantt chart",accept:".pdf"},
+ {key:"stakeholders",title:"Stakeholders + Comm Plan",desc:"Excel .xlsx — people, roles, contacts",accept:".xlsx"},
+ {key:"iga",title:"IGA report",desc:"PDF — adjusted baselines + AI plant description [22]",accept:".pdf"},
+ {key:"rfp",title:"Request for Proposal (RFP)",desc:"PDF — AI scope source",accept:".pdf"},
+ {key:"annex6",title:"Annex 6 — Scope of Work (ESPC)",desc:"PDF — main AI scope source",accept:".pdf"},
+ {key:"annex8",title:"Annex 8 — Scope of Work (SCADA)",desc:"PDF — SCADA AI scope source",accept:".pdf"},
+];
+const files={}; let META=null;
+const esc=t=>(t||"").replace(/"/g,"&quot;");
+
+function drawCards(){
+  document.getElementById("cards").innerHTML=SRC.map((s,i)=>`
+   <div class="card ${files[s.key]?'done':''}">
+     <div class="n">${files[s.key]?'✓':i+1}</div>
+     <div class="body"><h3>${s.title}</h3><p>${s.desc}</p>
+       ${files[s.key]?`<div class="file">${files[s.key].name}</div>`:''}</div>
+     <label class="btn sec">${files[s.key]?'Replace':'Choose file'}
+       <input type="file" accept="${s.accept}" onchange="pick('${s.key}',this)"></label>
+   </div>`).join("");
+}
+function pick(k,inp){ if(inp.files[0]){files[k]=inp.files[0];drawCards();} }
+
+async function next1(){
+  const btn=document.getElementById("next"); btn.disabled=true;
+  document.getElementById("status").textContent="Reading your files…";
+  const fd=new FormData(); Object.entries(files).forEach(([k,f])=>fd.append(k,f));
+  try{
+    const r=await fetch("/api/upload",{method:"POST",body:fd});
+    META=await r.json();
+    drawForm(); show2(); document.getElementById("status").textContent="";
+  }catch(e){ document.getElementById("status").textContent="Error: "+e; btn.disabled=false; }
+}
+
+function opts(){
+  return '<option value="">— select —</option>'+(META.candidates||[]).map(c=>
+    `<option value="${esc(c.name)}">${esc(c.name)} — ${esc(c.role)} (${esc(c.org)})</option>`).join("");
+}
+function drawForm(){
+  const sug=META.suggested||{};
+  let h='<div class="group"><h3>People</h3>';
+  (META.nameFields||[]).forEach(f=>{
+    const id = f.marker===46?"employerDirector":"espRep";
+    h+=`<div class="field"><label>${f.title}</label><select id="${id}">${opts()}</select></div>`;
+  });
+  h+='</div><div class="group"><h3>Details you provide</h3>';
+  (META.typedFields||[]).forEach(f=>{
+    h+=`<div class="field"><label>${f.title}</label>
+        <input data-key="${f.key}" value="${esc(sug[f.key]||'')}"></div>`;
+  });
+  h+='</div>';
+  const ai = META.ai_on
+    ? 'AI is ON — [22] plant description and the Scope of Work will be generated and are editable next.'
+    : 'AI is OFF (set ANTHROPIC_API_KEY) — [22] and the scope stay as needs-input.';
+  h+='<div class="group"><h3>Scope of Work</h3><p class="muted">'+ai+'</p>'+
+     '<div class="field"><label>Additional scope items (optional)</label>'+
+     '<textarea id="scopeManual" rows="3" style="width:100%;font:14px Arial;padding:8px;'+
+     'border:1px solid var(--line);border-radius:6px" placeholder="e.g. add UMS integration; add chiller replacement"></textarea></div></div>';
+  document.getElementById("form").innerHTML=h;
+}
+
+function show2(){document.getElementById("step1").classList.add("hidden");
+  document.getElementById("step2").classList.remove("hidden");
+  document.getElementById("tab1").classList.remove("on");document.getElementById("tab2").classList.add("on");}
+function back(){document.getElementById("step2").classList.add("hidden");
+  document.getElementById("step1").classList.remove("hidden");
+  document.getElementById("tab2").classList.remove("on");document.getElementById("tab1").classList.add("on");}
+
+async function generate(){
+  const go=document.getElementById("go"); go.disabled=true;
+  document.getElementById("status").textContent="Generating your contract…";
+  const inputs={};
+  document.querySelectorAll('#form input[data-key]').forEach(i=>{ if(i.value.trim()) inputs[i.dataset.key]=i.value; });
+  const body={session:META.session, inputs,
+    employerDirector:(document.getElementById("employerDirector")||{}).value||"",
+    espRep:(document.getElementById("espRep")||{}).value||"",
+    scopeManual:(document.getElementById("scopeManual")||{}).value||""};
+  document.getElementById("status").textContent= META.ai_on
+    ? "Generating (AI is writing [22] and the scope — this can take a minute)…" : "Generating your contract…";
+  try{
+    const r=await fetch("/api/build",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+    const d=await r.json();
+    document.getElementById("status").textContent="Done — opening the editor…";
+    location.href="/?session="+d.session;
+  }catch(e){ document.getElementById("status").textContent="Error: "+e; go.disabled=false; }
+}
+drawCards();
+</script>
+</body>
+</html>
