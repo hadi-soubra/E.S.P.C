@@ -173,9 +173,17 @@ async function generate(){
   const vals={}; Object.entries(S.values).forEach(([k,v])=>{if(v.kind==="text"||v.kind==="scopetext")vals[k]=v.value;});
   const r=await fetch("/api/generate"+SQ,{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({values:vals})});
+  const name=filenameFrom(r.headers.get("Content-Disposition"),"contract.generated.docx");
   const blob=await r.blob(); const url=URL.createObjectURL(blob);
-  const a=document.createElement("a"); a.href=url; a.download="contract.generated.docx"; a.click();
-  URL.revokeObjectURL(url); toast("Downloaded contract.generated.docx");
+  const a=document.createElement("a"); a.href=url; a.download=name; a.click();
+  URL.revokeObjectURL(url); toast("Downloaded "+name);
+}
+function filenameFrom(cd,fallback){
+  if(!cd) return fallback;
+  let m=cd.match(/filename\*=UTF-8''([^;]+)/i);
+  if(m){ try{ return decodeURIComponent(m[1]); }catch(e){} }
+  m=cd.match(/filename="?([^";]+)"?/i);
+  return m?m[1]:fallback;
 }
 
 fetch("/api/document"+SQ).then(r=>r.json()).then(d=>{

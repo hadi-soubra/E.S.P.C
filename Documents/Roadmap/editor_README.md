@@ -33,13 +33,16 @@ Dependencies: FastAPI + uvicorn (backend), vanilla HTML/CSS/JS (frontend, no bui
 4. A **Fields** navigator lists every field; clicking scrolls to and highlights it.
 5. `POST /api/generate` merges the edited text over the base values and runs the assembly layer to
    produce the `.docx`, returned as a download (text fields filled; tables/images as placeholders for now).
+   The download is named after the final **File Name `[4]`** value (sanitised, `.docx` forced); if `[4]`
+   is blank it falls back to `contract.generated.docx`.
 
 ## 5. Schema / endpoints
 
 ```
 GET  /                -> single-page UI (app/static/index.html)
 GET  /api/document    -> { blocks: [...], values: { tag: {value,kind,status,note} } }
-POST /api/generate    -> body { values: { tag: text } } -> contract.generated.docx
+POST /api/generate    -> body { values: { tag: text } } -> <File Name [4]>.docx
+                         (Content-Disposition filename; client uses it for the saved name)
 ```
 Doc model block shapes: `{"t":"p","heading":int,"children":[{"t":"text","text"} | {"t":"field","tag","title"}]}`
 and `{"t":"table","rows":[[ [paras...] ]]}`.
@@ -51,14 +54,17 @@ and `{"t":"table","rows":[[ [paras...] ]]}`.
 | Field value empty | Box shows the field title as a muted placeholder. |
 | Field is a table/image (not text) | Rendered as a non-editable chip (full insertion is a follow-up). |
 | Generate with missing edits | Uses the engine's base value for any field the user did not touch. |
+| File Name `[4]` blank on generate | Download falls back to `contract.generated.docx`. |
+| File Name `[4]` has illegal/unsafe characters | Sanitised before use (`/ \ : * ? " < > \|`, control chars, leading/trailing dots replaced with `_`; any extension stripped and `.docx` forced). |
 
 ## 7. What it does NOT do
 
 - Not pixel-faithful to Word on screen (deliberate); the downloaded `.docx` carries the real styling.
 - Does not yet insert real Word tables/images (placeholders) or persist edits server-side between sessions.
+- Does not prefill the File Name fields (`[4]`, `[80]`) from the uploaded filenames — both start blank and are typed by the user.
 - No auth/multi-user yet (single-session dev app).
 
 ## 8. What the next step receives
 
-The downloaded `contract.generated.docx`. For production this app is deployed as-is (FastAPI service +
+The downloaded contract `.docx`, named after File Name `[4]`. For production this app is deployed as-is (FastAPI service +
 static frontend) behind HTTPS; uploads/multi-client wizard and table/image insertion are the follow-ups.

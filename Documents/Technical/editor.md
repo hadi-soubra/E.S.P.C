@@ -24,8 +24,9 @@ GET  /                -> editor (redirects to /wizard without a valid ?session=)
 GET  /wizard          -> the upload + details wizard
 GET  /api/document    -> { blocks, values:{key:{value,kind,status,note}} }
 POST /api/upload      -> multipart sources -> { session, typedFields, nameFields, candidates, suggested, ai_on }
+                         (suggested is always {} - file-name fields are no longer prefilled)
 POST /api/build       -> { session, inputs, employerDirector, espRep, scopeManual } -> { session }
-POST /api/generate    -> { values } -> contract.generated.docx (attachment)
+POST /api/generate    -> { values } -> <File Name [4]>.docx (attachment; Content-Disposition)
 ```
 
 ## 4. Behaviour
@@ -39,6 +40,14 @@ POST /api/generate    -> { values } -> contract.generated.docx (attachment)
   doc model collapses each scope sub-section body into one editable block.
 - Generate merges edited text over the engine's base values + the AI scope base and runs assembly
   (`assemble(..., scope_text=...)`).
+- **Download name** = the final **File Name `[4]`** value (`file_name`; the edited value wins over the
+  base). `main._download_name` strips any extension, replaces filesystem-illegal characters
+  (`/ \ : * ? " < > |`, control chars, leading/trailing dots) with `_`, and forces `.docx`; blank falls
+  back to `contract.generated.docx`. `main._content_disposition` emits an ASCII `filename` plus an RFC 5987
+  `filename*=UTF-8''` form for non-Latin names; the editor (`filenameFrom` in `index.html`) reads it for
+  `a.download`.
+- **No prefill.** The File Name fields (`[4]`, `[80]`) start blank in the wizard; `/api/upload` returns
+  `suggested: {}` and the wizard renders the inputs empty (`META.suggested||{}`).
 
 ## 5. Deviations from the Roadmap
 
@@ -65,7 +74,7 @@ cd backend
 1. **Upload** -> `POST /api/upload` (multipart). Sources: LoA, Annex (5), Schedule, Stakeholders, IGA, and
    the AI scope docs **RFP, Annex 6, Annex 8**. Returns the session id, the manual-input `typedFields`
    (incl. `[4]` File Name / `[80]` IGA File Name / `[81]`/`[82]` nicknames), `nameFields` `[46]`/`[54]`,
-   stakeholder `candidates`, `suggested` prefills, and **`ai_on`** (key present).
+   stakeholder `candidates`, `suggested` (always `{}` - file-name fields start blank), and **`ai_on`** (key present).
 2. **Your details** -> `POST /api/build` (json: session, inputs, employerDirector, espRep, **scopeManual**)
    runs the pipeline (incl. AI for `[22]` from the IGA and scope regeneration), stores the result, returns
    the session.

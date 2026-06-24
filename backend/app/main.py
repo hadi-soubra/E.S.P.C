@@ -4,7 +4,7 @@
   GET  /wizard                -> upload-your-own-files wizard
   GET  /api/document          -> { blocks, values }            (?session=ID optional)
   POST /api/build             -> multipart upload -> { session } (runs the pipeline on the files)
-  POST /api/generate          -> { values } -> contract.generated.docx  (?session=ID optional)
+  POST /api/generate          -> { values } -> <File Name [4]>.docx     (?session=ID optional)
 
 The contract TEMPLATE is fixed (the DCP-1 ESPC agreement, constant across clients); the wizard
 uploads the SOURCE documents (LoA, Annex, Schedule, IGA, Stakeholders). Each layer runs only if its
@@ -16,11 +16,13 @@ Run:  cd backend && ./.venv/bin/python -m uvicorn app.main:app --port 8000
 from __future__ import annotations
 
 import io
+import re
 import tempfile
 import uuid
 import zipfile
 from dataclasses import replace
 from pathlib import Path
+from urllib.parse import quote
 
 from fastapi import FastAPI, Request, UploadFile
 from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, Response
@@ -43,6 +45,25 @@ from espc.template.anchor import anchor_template
 STATIC = Path(__file__).resolve().parent / "static"
 app = FastAPI(title="ESPC")
 SESSIONS: dict[str, dict] = {}
+
+DEFAULT_DOWNLOAD_NAME = "contract.generated.docx"
+_ILLEGAL_FILENAME = re.compile(r'[\\/:*?"<>|\x00-\x1f]')
+
+
+def _download_name(raw: str) -> str:
+    """Turn the user's File Name [4] value into a safe download name. Strips any extension,
+    replaces filesystem-illegal characters, forces .docx; falls back to the default if blank."""
+    base = _ILLEGAL_FILENAME.sub("_", (raw or "").strip())
+    base = re.sub(r"\.docx?$", "", base, flags=re.IGNORECASE).strip(" .")
+    return f"{base}.docx" if base else DEFAULT_DOWNLOAD_NAME
+
+
+def _content_disposition(name: str) -> str:
+    """attachment header with an ASCII fallback plus RFC 5987 UTF-8 form (handles non-ASCII names)."""
+    ascii_name = _ILLEGAL_FILENAME.sub("_", name.encode("ascii", "ignore").decode())
+    if not re.sub(r"\.docx?$", "", ascii_name, flags=re.IGNORECASE).strip(" ."):
+        ascii_name = DEFAULT_DOWNLOAD_NAME  # nothing ASCII survived (e.g. all non-Latin) -> generic fallback
+    return f"attachment; filename=\"{ascii_name}\"; filename*=UTF-8''{quote(name)}"
 
 
 def _status(fv) -> str:
@@ -178,13 +199,8 @@ async def upload(
     typed.sort(key=lambda f: f["marker"])
     names = [{"key": reg.get(m).semantic_key, "title": reg.get(m).title, "marker": m} for m in (46, 54)]
 
-    # prefill suggestions for file-name fields (editable; final value is whatever the user types)
+    # File-name fields ([4], [80]) are not prefilled - the user types them from scratch.
     suggested: dict[str, str] = {}
-    for f in reg:
-        if f.source.kind == "filename":
-            src = "iga" if "iga" in f.title.lower() else "loa"
-            if sources.get(src):
-                suggested[f.semantic_key] = Path(sources[src]).stem
 
     candidates = []
     if sources.get("stakeholders"):
@@ -234,8 +250,11 @@ async def generate(request: Request) -> Response:
     # scope sub-sections: edited text overrides the AI base
     scope_text = {sl: edits.get(sl, base) for sl, base in s.get("scope_base", {}).items()}
     out = assemble(s["anchored"], merged, scope_text=scope_text)
+    # name the download after the final File Name [4] value (edited value wins over the base)
+    fname_fv = s["base"].get("file_name")
+    raw_name = edits["file_name"] if "file_name" in edits else (fname_fv.text if fname_fv else "")
     return Response(
         out.docx_bytes,
         media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-        headers={"Content-Disposition": 'attachment; filename="contract.generated.docx"'},
+        headers={"Content-Disposition": _content_disposition(_download_name(raw_name))},
     )
